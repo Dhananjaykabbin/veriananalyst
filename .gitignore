@@ -1,0 +1,6 @@
+.env
+__pycache__/
+*.pyc
+data/shop.db
+eval_report.json
+.venv/

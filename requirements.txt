@@ -1,0 +1,9 @@
+python-dotenv
+anthropic
+openai
+numpy
+chromadb
+streamlit
+pandas
+fastapi
+uvicorn
