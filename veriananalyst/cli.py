@@ -43,7 +43,15 @@ def print_result(res: AgentResult) -> None:
         print(_table(res.columns, res.rows))
     for note in res.notes:
         print(f"Note: {note}")
-    print(f"\nAnswer: {res.answer}\n")
+    print(f"\nAnswer: {res.answer}")
+    model_info = f"{res.provider} ({res.model})" if res.model else res.provider
+    cache_tag = "hit" if res.cache_hit else "miss"
+    print(
+        f"Timing: {res.total_ms:.0f}ms "
+        f"(retrieval {res.retrieval_ms:.1f}ms | sql {res.sql_ms:.1f}ms | "
+        f"llm {res.llm_ms:.0f}ms, {res.llm_calls} call(s)) | "
+        f"provider: {model_info or 'n/a'} | cache: {cache_tag}\n"
+    )
 
 
 def main(argv=None) -> int:
@@ -59,12 +67,19 @@ def main(argv=None) -> int:
     ap.add_argument("--eval", action="store_true", help="run the golden-question evaluation")
     ap.add_argument("--rebuild-db", action="store_true", help="recreate the sample database")
     ap.add_argument("--max-attempts", type=int, default=None)
+    ap.add_argument("--no-verify", action="store_true", help="skip the LLM auditor for lower latency")
+    ap.add_argument("--llm-answer", action="store_true", help="use an LLM call to phrase the final answer")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
-    settings = load_settings(provider="demo" if args.demo else args.provider, max_attempts=args.max_attempts)
+    settings = load_settings(
+        provider="demo" if args.demo else args.provider,
+        max_attempts=args.max_attempts,
+        llm_verify=False if args.no_verify else None,
+        llm_answer=True if args.llm_answer else None,
+    )
     if args.rebuild_db:
         build_sample_db(settings.db_path, rebuild=True)
     try:

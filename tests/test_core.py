@@ -97,10 +97,14 @@ class TestRetrieval(Base):
 
     def test_auto_store_is_usable(self):
         store = make_store("auto", HashEmbedder())
+        self.assertEqual(store.name, "simple")
         store.add(["a", "b"], ["revenue of completed orders", "city of customer"], [{"k": "x"}, {"k": "x"}])
         self.assertEqual(store.query("revenue", 1)[0].id, "a")
 
-    @unittest.skipUnless(chroma_is_usable(), "chromadb native bindings unavailable on this host")
+    @unittest.skipUnless(
+        importlib.util.find_spec("chromadb") and os.getenv("RUN_CHROMA_TESTS") == "1" and chroma_is_usable(),
+        "set RUN_CHROMA_TESTS=1 to probe optional chromadb backend",
+    )
     def test_chroma_store(self):
         store = ChromaStore(HashEmbedder())
         store.add(["a", "b"], ["revenue of completed orders", "city of customer"], [{"k": "x"}, {"k": "x"}])
@@ -185,6 +189,35 @@ class TestAgentLoop(Base):
             self.assertEqual(str(llm.client.base_url).rstrip("/"), "http://ollama:11434/v1")
             auto_llm = get_llm(load_settings(provider="auto"))
             self.assertEqual(auto_llm.name, "ollama")
+
+    def test_verifier_receives_context_and_fast_answer_skips_llm(self):
+        seen = {}
+
+        class SpyLLM(ScriptedLLM):
+            def complete(self, purpose, system, user):
+                seen[purpose] = user
+                return super().complete(purpose, system, user)
+
+        llm = SpyLLM([GOOD])
+        res = self.agent(llm).ask("What is the total revenue?")
+        self.assertEqual(res.status, "verified")
+        self.assertIn("RELEVANT SCHEMA & BUSINESS RULES", seen["verify"])
+        self.assertNotIn("answer", llm.calls)
+        self.assertGreaterEqual(res.total_ms, 0.0)
+        self.assertEqual(res.llm_calls, 2)
+
+    def test_query_cache_hits_and_clears(self):
+        llm = ScriptedLLM([GOOD])
+        agent = self.agent(llm)
+        first = agent.ask("What is the total revenue?")
+        second = agent.ask("  what is the total revenue? ")
+        self.assertFalse(first.cache_hit)
+        self.assertTrue(second.cache_hit)
+        self.assertEqual(second.llm_calls, 0)
+        self.assertEqual(len(llm.calls), 2)
+        agent.clear_cache()
+        third = agent.ask("What is the total revenue?")
+        self.assertFalse(third.cache_hit)
 
     def test_unparsable_auditor_reply_does_not_loop_forever(self):
         res = self.agent(ScriptedLLM([GOOD], verify=["not json at all"])).ask("total revenue")

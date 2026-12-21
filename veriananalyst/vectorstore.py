@@ -97,15 +97,14 @@ class ChromaStore:
 def make_store(kind: str, embedder):
     kind = (kind or "auto").lower()
     if kind == "chroma":
-        try:
-            return ChromaStore(embedder)
-        except Exception as exc:
-            log.warning("ChromaDB not usable (%s); falling back to the numpy store.", exc)
-    elif kind == "auto" and chroma_is_usable():
-        try:
-            return ChromaStore(embedder)
-        except Exception as exc:
-            log.warning("ChromaDB not usable (%s); falling back to the numpy store.", exc)
+        if chroma_is_usable():
+            try:
+                return ChromaStore(embedder)
+            except Exception as exc:
+                log.warning("ChromaDB not usable (%s); falling back to the numpy store.", exc)
+        else:
+            log.warning("ChromaDB requested but failed self-check; falling back to the numpy store.")
+    # 'auto' uses SimpleStore directly: sub-millisecond startup, exact cosine search, zero native crashes.
     return SimpleStore(embedder)
 
 

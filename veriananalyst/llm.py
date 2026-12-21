@@ -42,24 +42,37 @@ def _retry(fn: Callable[[], str], tries: int = 3) -> str:
     raise LLMError(f"LLM call failed: {last}") from last
 
 
+_MAX_TOKENS_BY_PURPOSE = {
+    "generate": 512,
+    "verify": 160,
+    "answer": 256,
+}
+
+
 class AnthropicLLM:
     name = "anthropic"
 
-    def __init__(self, model: str):
+    def __init__(self, model: str, timeout_s: float = 30.0):
         if not os.getenv("ANTHROPIC_API_KEY"):
             raise LLMError("ANTHROPIC_API_KEY is not set. Add it to your .env file.")
         try:
             import anthropic
         except ImportError as exc:
             raise LLMError("Install the SDK: pip install anthropic") from exc
-        self.client = anthropic.Anthropic(max_retries=0)
+        self.client = anthropic.Anthropic(max_retries=0, timeout=timeout_s)
         self.model = model
 
     def complete(self, purpose: str, system: str, user: str) -> str:
+        max_tokens = _MAX_TOKENS_BY_PURPOSE.get(purpose, 512)
+
         def call() -> str:
             resp = self.client.messages.create(
-                model=self.model, max_tokens=1024, system=system,
-                messages=[{"role": "user", "content": user}])
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=0,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
             return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         return _retry(call)
 
@@ -77,6 +90,7 @@ class OpenAILLM:
         base_url: Optional[str] = None,
         name: str = "openai",
         env_var: str = "OPENAI_API_KEY",
+        timeout_s: float = 30.0,
     ):
         key = api_key if api_key is not None else os.getenv(env_var)
         if not key:
@@ -86,14 +100,19 @@ class OpenAILLM:
         except ImportError as exc:
             raise LLMError("Install the SDK: pip install openai") from exc
         self.name = name
-        self.client = OpenAI(api_key=key, base_url=base_url, max_retries=0)
+        self.client = OpenAI(api_key=key, base_url=base_url, max_retries=0, timeout=timeout_s)
         self.model = model
 
     def complete(self, purpose: str, system: str, user: str) -> str:
+        max_tokens = _MAX_TOKENS_BY_PURPOSE.get(purpose, 512)
+
         def call() -> str:
             resp = self.client.chat.completions.create(
                 model=self.model,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+                temperature=0,
+                max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            )
             return resp.choices[0].message.content or ""
         return _retry(call)
 
@@ -106,6 +125,7 @@ def _make_gemini(settings) -> OpenAILLM:
         base_url=GEMINI_BASE_URL,
         name="gemini",
         env_var="GEMINI_API_KEY",
+        timeout_s=settings.llm_timeout_s,
     )
 
 
@@ -116,6 +136,7 @@ def _make_ollama(settings) -> OpenAILLM:
         base_url=settings.ollama_base_url,
         name="ollama",
         env_var="OLLAMA_API_KEY",
+        timeout_s=settings.llm_timeout_s,
     )
 
 
@@ -125,18 +146,18 @@ def get_llm(settings):
         from .demo import DemoLLM
         return DemoLLM()
     if provider == "anthropic":
-        return AnthropicLLM(settings.anthropic_model)
+        return AnthropicLLM(settings.anthropic_model, timeout_s=settings.llm_timeout_s)
     if provider == "openai":
-        return OpenAILLM(settings.openai_model)
+        return OpenAILLM(settings.openai_model, timeout_s=settings.llm_timeout_s)
     if provider == "gemini":
         return _make_gemini(settings)
     if provider == "ollama":
         return _make_ollama(settings)
     if provider == "auto":
         if os.getenv("ANTHROPIC_API_KEY"):
-            return AnthropicLLM(settings.anthropic_model)
+            return AnthropicLLM(settings.anthropic_model, timeout_s=settings.llm_timeout_s)
         if os.getenv("OPENAI_API_KEY"):
-            return OpenAILLM(settings.openai_model)
+            return OpenAILLM(settings.openai_model, timeout_s=settings.llm_timeout_s)
         if os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"):
             return _make_gemini(settings)
         if os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_MODEL"):

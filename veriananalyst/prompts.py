@@ -30,10 +30,18 @@ def generate_user(question: str, overview: str, context: str, prev_sql: str = ""
     return "\n".join(parts)
 
 
-def verify_user(question: str, sql: str, columns, rows, truncated: bool) -> str:
+def verify_user(question: str, sql: str, columns, rows, truncated: bool, context: str = "") -> str:
     preview = "\n".join(repr(r) for r in rows[:10])
-    return (f"QUESTION: {question}\nSQL: {sql}\nCOLUMNS: {list(columns)}\n"
-            f"ROW COUNT: {len(rows)}{' (truncated)' if truncated else ''}\nFIRST ROWS:\n{preview}")
+    parts = [
+        f"QUESTION: {question}",
+        f"SQL: {sql}",
+        f"COLUMNS: {list(columns)}",
+        f"ROW COUNT: {len(rows)}{' (truncated)' if truncated else ''}",
+        f"FIRST ROWS:\n{preview}",
+    ]
+    if context:
+        parts.append(f"RELEVANT SCHEMA & BUSINESS RULES:\n{context}")
+    return "\n".join(parts)
 
 
 def answer_user(question: str, columns, rows, note: str) -> str:

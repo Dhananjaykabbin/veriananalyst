@@ -51,13 +51,14 @@ if "--live" in sys.argv:
     if keys["GEMINI_API_KEY"]:
         try:
             from openai import OpenAI
-            model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+            model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
             OpenAI(
                 api_key=keys["GEMINI_API_KEY"],
                 base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
                 max_retries=0,
                 timeout=15.0,
-            ).chat.completions.create(model=model, max_tokens=5, messages=[{"role": "user", "content": "Reply with OK"}])
+            ).chat.completions.create(model=model, temperature=0, max_tokens=10,
+                                      messages=[{"role": "user", "content": "Reply with OK"}])
             print(f"  Gemini OK ({model})")
         except Exception as exc:
             print(f"  Gemini FAILED: {exc}")

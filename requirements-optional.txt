@@ -1,0 +1,3 @@
+# Optional heavy dependencies (only needed if you set VECTOR_STORE=chroma).
+# Default VECTOR_STORE=auto uses the fast, zero-crash numpy SimpleStore.
+chromadb
